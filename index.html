@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>私人DeepSeek 网文创作+智能自动联网版</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,sans-serif;}
+        html,body{background:#121212;color:#eee;height:100%;overflow:auto;transition:background 0.3s,color 0.3s;}
+        body.light{background:#f5f5f5;color:#222;}
+        body.eye{background:#f0f5e9;color:#222;}
+
+        .container{display:flex;flex-direction:column;min-height:100vh;padding-bottom:env(safe-area-inset-bottom);}
+
+        .sidebar{width:100%;background:#1e1e1e;display:flex;flex-direction:column;border-bottom:#333 1px solid;transition:background 0.3s;border-color:#ccc;}
+        body.light .sidebar,body.eye .sidebar{background:#fff;border-color:#ddd;}
+        .side-top{padding:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+        .room-list{max-height:130px;overflow-y:auto;padding:8px;}
+        .room-item{padding:10px 12px;border-radius:10px;margin-bottom:6px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:#27272a;transition:background 0.3s;}
+        body.light .room-item,body.eye .room-item{background:#f0f0f0;}
+        .room-item.active{background:#2563eb;}
+        .room-item.top-mark{border-left:4px solid #f59e0b;}
+        .room-name{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px;}
+        .room-desc{font-size:11px;opacity:0.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        .room-opt{font-size:12px;opacity:0.7;}
+        .room-opt:active{opacity:1;}
+
+        .main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+        .top-bar{padding:12px 15px;background:#1e1e1e;display:flex;justify-content:space-between;align-items:center;border-bottom:#333 1px solid;flex-wrap:wrap;gap:8px;transition:background 0.3s;border-color:#ccc;}
+        body.light .top-bar,body.eye .top-bar{background:#fff;border-color:#ddd;}
+        .token-info{font-size:12px;opacity:0.8;margin-left:10px;}
+        .more-btn{font-size:20px;padding:0 8px;cursor:pointer;}
+        .net-auto-btn{font-size:13px;padding:4px 10px;border-radius:12px;border:none;cursor:pointer;}
+        .net-auto-on{background:#059669;color:#fff;}
+        .net-auto-off{background:#444;color:#ccc;}
+
+        .chat-wrap{flex:1;overflow-y:auto;padding:15px;display:flex;flex-direction:column;gap:16px;}
+        .msg{max-width:85%;padding:12px 16px;border-radius:18px;line-height:1.7;position:relative;transition:background 0.3s;}
+        body.light .msg{background:#eee;}
+        body.eye .msg{background:#e8efdf;}
+        .user{background:#2563eb;align-self:flex-end;border-bottom-right-radius:4px;color:#fff;}
+        .ai{background:#27272a;align-self:flex-start;border-bottom-left-radius:4px;}
+        .search-raw{background:#1f2937;padding:12px;border-radius:12px;font-size:13px;max-width:90%;white-space:pre-wrap;overflow-x:auto;align-self:flex-start;border:1px solid #444;}
+        body.light .search-raw,body.eye .search-raw{background:#f8f8f8;border-color:#ddd;}
+        .msg-fold{cursor:pointer;font-size:12px;opacity:0.7;margin-top:4px;}
+        .msg-opt{position:absolute;top:6px;right:8px;font-size:12px;opacity:0;transition:0.2s;}
+        .msg:hover .msg-opt{opacity:0.8;}
+
+        .input-bar{padding:12px;background:#1e1e1e;display:flex;gap:8px;align-items:flex-end;border-top:#333 1px solid;flex-wrap:wrap;transition:background 0.3s;border-color:#ccc;}
+        body.light .input-bar,body.eye .input-bar{background:#fff;border-color:#ddd;}
+        #input{flex:1;padding:12px 16px;border-radius:20px;border:none;background:#27272a;color:#eee;outline:none;font-size:16px;min-height:60px;max-height:200px;resize:vertical;transition:background 0.3s;color 0.3s;}
+        body.light #input,body.eye #input{background:#f0f0f0;color:#222;}
+        #input:disabled{opacity:0.5;cursor:not-allowed;}
+        .btn{padding:9px 14px;border-radius:20px;border:none;color:#fff;font-size:14px;cursor:pointer;white-space:nowrap;}
+        .btn:disabled{opacity:0.4;cursor:not-allowed;}
+        .btn-blue{background:#2563eb;}
+        .btn-green{background:#059669;}
+        .btn-red{background:#991b1b;}
+        .btn-gray{background:#444;}
+
+        .mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:98;align-items:center;justify-content:center;}
+        body.light .mask,body.eye .mask{background:rgba(0,0,0,0.5);}
+        .modal{background:#1e1e1e;padding:20px;border-radius:16px;width:90%;max-width:420px;max-height:80vh;overflow-y:auto;z-index:99;transition:background 0.3s;}
+        body.light .modal,body.eye .modal{background:#fff;}
+        .modal h4{margin-bottom:15px;}
+        .set-item{margin-bottom:15px;}
+        .set-item label{display:block;margin-bottom:6px;font-size:14px;}
+        .set-item input,.set-item select{width:100%;padding:10px;border-radius:8px;border:none;background:#27272a;color:#eee;transition:background 0.3s;color 0.3s;}
+        body.light .set-item input,body.light .set-item select,
+        body.eye .set-item input,body.eye .set-item select{background:#f0f0f0;color:#222;}
+        .input-group{display:flex;align-items:center;}
+        .toggle-pwd-btn{margin-left:-30px;background:transparent;border:none;color:#aaa;cursor:pointer;}
+        .slider-row{display:flex;align-items:center;gap:10px;margin:8px 0;}
+        .slider-row input[type="range"]{flex:1;padding:0;}
+        .slider-val{width:50px;text-align:right;font-size:14px;}
+        .modal-btns{display:flex;gap:10px;justify-content:flex-end;margin-top:15px;flex-wrap:wrap;}
+        .ocr-status{font-size:12px;color:#aaa;padding:0 8px;}
+        .hidden{display:none !important;}
+
+        @media (max-width:768px){
+            .input-bar{flex-wrap:wrap;}
+            #input{flex:1 1 100%;}
+            .search-raw{max-width:100%;}
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="sidebar">
+        <div class="side-top">
+            <button class="btn btn-blue" onclick="addRoom()">新建房间</button>
+            <button class="btn btn-gray" onclick="openSetModal()">设置API</button>
+            <button class="btn btn-gray" onclick="openGlobalBackup()">备份/导入</button>
+        </div>
+        <div class="room-list" id="roomList"></div>
+    </div>
+
+    <div class="main">
+        <div class="top-bar">
+            <div style="display:flex;align-items:center;flex-wrap:wrap;">
+                <div id="curRoomName">默认创作房间</div>
+                <div class="token-info" id="tokenInfo">本次：输入0 | 输出0 | 合计0</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button class="net-auto-btn" id="netAutoBtn" onclick="toggleNetAuto()">自动联网</button>
+                <button class="btn btn-gray" onclick="openFontTheme()">显示设置</button>
+                <span class="more-btn" onclick="openParamModal()">⋮</span>
+            </div>
+        </div>
+
+        <div class="chat-wrap" id="chat"></div>
+
+        <div class="input-bar">
+            <input type="file" id="ocrFile" class="hidden" accept="image/*" onchange="runOCR(event)">
+            <button class="btn btn-green" id="ocrBtn" onclick="document.getElementById('ocrFile').click()">📷 图片识图</button>
+            <textarea id="input" placeholder="回车换行 | Ctrl+回车发送 | /search 强制联网"></textarea>
+            <button class="btn btn-blue" id="sendBtn" onclick="send()">发送</button>
+        </div>
+        <div class="ocr-status" id="ocrStatus"></div>
+    </div>
+</div>
+
+<div class="mask" id="mask" onclick="closeAllModal()"></div>
+
+<div class="mask" id="paramModal">
+    <div class="modal" onclick="event.stopPropagation()">
+        <h4>AI参数调节（自动保存）</h4>
+        <div class="set-item">
+            <label>创造力温度 (0~2)</label>
+            <div class="slider-row">
+                <input type="range" id="tempSlider" min="0" max="2" step="0.1">
+                <span class="slider-val" id="tempVal">0.7</span>
+            </div>
+        </div>
+        <div class="set-item">
+            <label>最大生成长度</label>
+            <div class="slider-row">
+                <input type="range" id="maxLenSlider" min="512" max="8192" step="256">
+                <span class="slider-val" id="maxLenVal">2048</span>
+            </div>
+        </div>
+        <div class="set-item">
+            <label>记忆保留轮数</label>
+            <div class="slider-row">
+                <input type="range" id="memSlider" min="5" max="50" step="1">
+                <span class="slider-val" id="memVal">20</span>
+            </div>
+        </div>
+        <div class="set-item">
+            <label>TopP 核采样 (0~1)</label>
+            <div class="slider-row">
+                <input type="range" id="topPSlider" min="0.1" max="1" step="0.05">
+                <span class="slider-val" id="topPVal">0.9</span>
+            </div>
+        </div>
+        <div class="set-item">
+            <label>重复惩罚 (1~1.2)</label>
+            <div class="slider-row">
+                <input type="range" id="penaltySlider" min="1" max="1.2" step="0.01">
+                <span class="slider-val" id="penaltyVal">1.05</span>
+            </div>
+        </div>
+        <div class="modal-btns">
+            <button class="btn btn-gray" onclick="closeParamModal()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<div class="mask" id="roomEditModal">
+    <div class="modal" onclick="event.stopPropagation()">
+        <h4>房间编辑</h4>
+        <div class="set-item">
+            <label>房间名称</label>
+            <input type="text" id="editRoomName">
+        </div>
+        <div class="set-item">
+            <label>房间备注</label>
+            <input type="text" id="editRoomDesc" placeholder="备注人设/大纲用途">
+        </div>
+        <div class="modal-btns">
+            <button class="btn btn-red" onclick="delCurRoom()">删除房间</button>
+            <button class="btn btn-gray" onclick="toggleTopRoom()">置顶/取消置顶</button>
+            <button class="btn btn-blue" onclick="saveRoomEdit()">保存</button>
+        </div>
+    </div>
+</div>
+
+<div class="mask" id="setModal">
+    <div class="modal" onclick="event.stopPropagation()">
+        <h4>API 与搜索设置</h4>
+        <div class="set-item">
+            <label>接口地址</label>
+            <input type="text" id="baseUrl" value="https://api.deepseek.com/v1">
+        </div>
+        <div class="set-item">
+            <label>DeepSeek API Key</label>
+            <div class="input-group">
+                <input type="password" id="apiKey">
+                <button type="button" class="toggle-pwd-btn" onclick="toggleApiKeyVisibility()">👁️</button>
+            </div>
+        </div>
+        <div class="set-item">
+            <label>模型名称</label>
+            <input type="text" id="model" value="deepseek-chat">
+        </div>
+        <div class="set-item">
+            <label>联网搜索引擎</label>
+            <select id="searchEngine">
+                <option value="ddg">DuckDuckGo 默认</option>
+                <option value="bing">必应搜索</option>
+                <option value="baidu">百度资讯</option>
+            </select>
+        </div>
+        <div class="modal-btns">
+            <button class="btn btn-gray" onclick="closeSetModal()">取消</button>
+            <button class="btn btn-blue" onclick="saveSet()">保存</button>
+        </div>
+    </div>
+</div>
+
+<div class="mask" id="fontThemeModal">
+    <div class="modal" onclick="event.stopPropagation()">
+        <h4>显示设置</h4>
+        <div class="set-item">
+            <label>字体大小</label>
+            <div class="slider-row">
+                <input type="range" id="fontSizeSlider" min="14" max="20" step="1">
+                <span class="slider-val" id="fontSizeVal">16px</span>
+            </div>
+        </div>
+        <div class="set-item">
+            <label>主题模式</label>
+            <select id="themeSelect">
+                <option value="dark">深色模式</option>
+                <option value="light">浅色模式</option>
+                <option value="eye">护眼模式</option>
+            </select>
+        </div>
+        <div class="modal-btns">
+            <button class="btn btn-blue" onclick="saveFontTheme()">保存</button>
+        </div>
+    </div>
+</div>
+
+<div class="mask" id="backupModal">
+    <div class="modal" onclick="event.stopPropagation()">
+        <h4>全局备份 / 导入</h4>
+        <p style="margin:10px 0;font-size:14px;">一键备份所有房间、记录、设置<br>换手机/清缓存可一键恢复</p>
+        <div class="modal-btns">
+            <button class="btn btn-blue" onclick="exportAllBackup()">导出备份</button>
+            <button class="btn btn-gray" onclick="document.getElementById('importBackupFile').click()">导入备份</button>
+            <input type="file" id="importBackupFile" class="hidden" accept=".json" onchange="importAllBackup(event)">
+        </div>
+    </div>
+</div>
+
+<script>
+let isReplying = false;
+let baseUrl = localStorage.getItem('baseUrl') || 'httpsapi.deepseek.com/v1';
+let apiKey = localStorage.getItem('apiKey') || '';
+let model = localStorage.getItem('model') || 'deepseek-chat';
+let searchEngine = localStorage.getItem('searchEngine') || 'ddg';
+
+// 自动联网开关
+let netAutoMode = localStorage.getItem('netAutoMode') === '1';
+
+let aiParam = JSON.parse(localStorage.getItem('aiParam')) || {
+    temperature:0.7,
+    maxTokens:2048,
+    keepRound:20,
+    topP:0.9,
+    penalty:1.05
+};
+
+let uiSetting = JSON.parse(localStorage.getItem('uiSetting')) || {
+    fontSize:16,
+    theme:'dark'
+};
+
+let tokenStat = JSON.parse(localStorage.getItem('tokenStat')) || {
+    input:0,
+    output:0,
+    total:0
+};
+
+let roomList = JSON.parse(localStorage.getItem('roomList')) || [{
+    id:Date.now(),name:"默认创作房间",desc:"",top:false,history:[]
+}];
+let curRoomId = localStorage.getItem('curRoomId') || roomList[0].id;
+let editRoomId = null;
+
+// 切换自动联网开关
+function toggleNetAuto(){
+    netAutoMode = !netAutoMode;
+    localStorage.setItem('netAutoMode', netAutoMode ? '1' : '0');
+    renderNetAutoBtn();
+}
+function renderNetAutoBtn(){
+    const btn = document.getElementById('netAutoBtn');
+    if(netAutoMode){
+        btn.className = 'net-auto-btn net-auto-on';
+        btn.innerText = '自动联网 开启';
+    }else{
+        btn.className = 'net-auto-btn net-auto-off';
+        btn.innerText = '自动联网 关闭';
+    }
+}
+
+// 智能判断是否需要联网
+function needAutoSearch(text){
+    if(!netAutoMode) return false;
+    const kw = [
+        '2025','2026','2027','今年','明年','今年最新','明年大事',
+        '最新','实时','今日','近日','热点','新闻','赛事','比赛',
+        '政策','行情','发布会','新上线','新发布','天气预报','时政',
+        '股市','汇率','高考','考试','节假日','亚运会','奥运会'
+    ];
+    return kw.some(k=>text.includes(k));
+}
+
+function lockInput(){
+    isReplying = true;
+    document.getElementById('input').disabled = true;
+    document.getElementById('sendBtn').disabled = true;
+    document.getElementById('ocrBtn').disabled = true;
+}
+function unlockInput(){
+    isReplying = false;
+    document.getElementById('input').disabled = false;
+    document.getElementById('sendBtn').disabled = false;
+    document.getElementById('ocrBtn').disabled = false;
+}
+
+function init(){
+    applyUiSetting();
+    bindParamSlider();
+    saveRoomList();
+    renderRoomList();
+    switchRoom(curRoomId);
+    refreshTokenView();
+    renderNetAutoBtn();
+    document.getElementById('baseUrl').value = baseUrl;
+    document.getElementById('apiKey').value = apiKey;
+    document.getElementById('model').value = model;
+    document.getElementById('searchEngine').value = searchEngine;
+}
+
+function applyUiSetting(){
+    document.body.className = uiSetting.theme;
+    document.getElementById('input').style.fontSize = uiSetting.fontSize + 'px';
+}
+
+function bindParamSlider(){
+    let tSlider = document.getElementById('tempSlider');
+    let mSlider = document.getElementById('maxLenSlider');
+    let rSlider = document.getElementById('memSlider');
+    let pSlider = document.getElementById('topPSlider');
+    let pySlider = document.getElementById('penaltySlider');
+
+    tSlider.value = aiParam.temperature;
+    mSlider.value = aiParam.maxTokens;
+    rSlider.value = aiParam.keepRound;
+    pSlider.value = aiParam.topP;
+    pySlider.value = aiParam.penalty;
+
+    document.getElementById('tempVal').innerText = aiParam.temperature;
+    document.getElementById('maxLenVal').innerText = aiParam.maxTokens;
+    document.getElementById('memVal').innerText = aiParam.keepRound;
+    document.getElementById('topPVal').innerText = aiParam.topP;
+    document.getElementById('penaltyVal').innerText = aiParam.penalty;
+
+    tSlider.oninput = ()=>{
+        aiParam.temperature = parseFloat(tSlider.value);
+        document.getElementById('tempVal').innerText = aiParam.temperature;
+        localStorage.setItem('aiParam',JSON.stringify(aiParam));
+    };
+    mSlider.oninput = ()=>{
+        aiParam.maxTokens = parseInt(mSlider.value);
+        document.getElementById('maxLenVal').innerText = aiParam.maxTokens;
+        localStorage.setItem('aiParam',JSON.stringify(aiParam));
+    };
+    rSlider.oninput = ()=>{
+        aiParam.keepRound = parseInt(rSlider.value);
+        document.getElementById('memVal').innerText = aiParam.keepRound;
+        localStorage.setItem('aiParam',JSON.stringify(aiParam));
+    };
+    pSlider.oninput = ()=>{
+        aiParam.topP = parseFloat(pSlider.value);
+        document.getElementById('topPVal').innerText = aiParam.topP;
+        localStorage.setItem('aiParam',JSON.stringify(aiParam));
+    };
+    pySlider.oninput = ()=>{
+        aiParam.penalty = parseFloat(pySlider.value);
+        document.getElementById('penaltyVal').innerText = aiParam.penalty;
+        localStorage.setItem('aiParam',JSON.stringify(aiParam));
+    };
+}
+
+function refreshTokenView(){
+    document.getElementById('tokenInfo').innerText = 
+    `本次：输入${tokenStat.input} | 输出${tokenStat.output} | 合计${tokenStat.total}`;
+}
+function addToken(inp,out){
+    tokenStat.input += inp;
+    tokenStat.output += out;
+    tokenStat.total = tokenStat.input + tokenStat.output;
+    localStorage.setItem('tokenStat',JSON.stringify(tokenStat));
+    refreshTokenView();
+}
+
+function renderRoomList(){
+    const wrap = document.getElementById('roomList');
+    wrap.innerHTML = '';
+    let sorted = [...roomList].sort((a,b)=> (b.top?1:0) - (a.top?1:0));
+    sorted.forEach(room=>{
+        const item = document.createElement('div');
+        item.className = 'room-item '+(room.id===curRoomId?' active':'') + (room.top?' top-mark':'');
+        item.innerHTML = `
+            <div style="overflow:hidden;">
+                <div class="room-name">${room.name}</div>
+                <div class="room-desc">${room.desc||'无备注'}</div>
+            </div>
+            <div class="room-opt">⋯</div>
+        `;
+        item.onclick = (e)=>{
+            if(e.target.innerText.includes('⋯'))return;
+            switchRoom(room.id);
+        };
+        item.querySelector('.room-opt').onclick = (e)=>{
+            e.stopPropagation();
+            editRoomId = room.id;
+            document.getElementById('editRoomName').value = room.name;
+            document.getElementById('editRoomDesc').value = room.desc||'';
+            document.getElementById('roomEditModal').style.display='flex';
+        };
+        wrap.appendChild(item);
+    });
+}
+
+function switchRoom(id){
+    curRoomId = id;
+    localStorage.setItem('curRoomId',id);
+    const room = roomList.find(r=>r.id===id);
+    document.getElementById('curRoomName').innerText = room.name;
+    renderChat(room.history);
+    renderRoomList();
+}
+
+function renderChat(history){
+    const wrap = document.getElementById('chat');
+    wrap.innerHTML = '';
+    history.forEach(item=>{
+        if(item.type==='searchRaw'){
+            let div = document.createElement('div');
+            div.className = 'search-raw';
+            div.innerText = '🔎 原始联网搜索结果：\n' + item.content;
+            wrap.appendChild(div);
+        }else if(item.role){
+            addMsgItem(item.content,item.role==='user');
+        }
+    });
+    wrap.scrollTop = wrap.scrollHeight;
+}
+
+function addMsgItem(txt,isUser){
+    let wrap = document.getElementById('chat');
+    let div = document.createElement('div');
+    div.className = 'msg '+(isUser?'user':'ai');
+    let shortTxt = txt.length > 800 ? txt.slice(0,800)+'...' : txt;
+    div.innerHTML = `
+        <div class="msg-content">${shortTxt}</div>
+        ${txt.length>800?'<div class="msg-fold" data-full="'+encodeURIComponent(txt)+'">点击展开完整内容</div>':''}
+        <div class="msg-opt">复制 | 删除</div>
+    `;
+    let foldBtn = div.querySelector('.msg-fold');
+    if(foldBtn){
+        foldBtn.onclick = function(){
+            let full = decodeURIComponent(this.dataset.full);
+            div.querySelector('.msg-content').innerText = full;
+            this.innerText = '点击折叠';
+            this.onclick = function(){
+                div.querySelector('.msg-content').innerText = full.slice(0,800)+'...';
+                this.innerText = '点击展开完整内容';
+            };
+        };
+    }
+    div.querySelector('.msg-opt').onclick = (e)=>{
+        let txtContent = div.querySelector('.msg-content').innerText;
+        if(confirm('复制这条消息？')){
+            navigator.clipboard.writeText(txtContent);
+            alert('已复制');
+        }
+    };
+    wrap.appendChild(div);
+    wrap.scrollTop = wrap.scrollHeight;
+}
+
+function addRoom(){
+    const newRoom = {
+        id: Date.now(),
+        name: '新创作房间'+(roomList.length+1),
+        desc: '',
+        top: false,
+        history: []
+    };
+    roomList.unshift(newRoom);
+    saveRoomList();
+    renderRoomList();
+    switchRoom(newRoom.id);
+}
+
+function saveRoomList(){
+    localStorage.setItem('roomList',JSON.stringify(roomList));
+}
+
+function saveRoomEdit(){
+    const name = document.getElementById('editRoomName').value.trim();
+    const desc = document.getElementById('editRoomDesc').value.trim();
+    if(!name)return alert('房间名称不能为空');
+    const room = roomList.find(r=>r.id===editRoomId);
+    if(room){
+        room.name = name;
+        room.desc = desc;
+        saveRoomList();
+        renderRoomList();
+        if(room.id===curRoomId) document.getElementById('curRoomName').innerText = name;
+    }
+    closeRoomEditModal();
+}
+function toggleTopRoom(){
+    const room = roomList.find(r=>r.id===editRoomId);
+    if(room){
+        room.top = !room.top;
+        saveRoomList();
+        renderRoomList();
+    }
+}
+function delCurRoom(){
+    if(roomList.length <=1) return alert('至少保留一个房间');
+    if(!confirm('确定删除此房间及所有聊天记录？不可恢复'))return;
+    let idx = roomList.findIndex(r=>r.id===editRoomId);
+    if(idx>-1){
+        roomList.splice(idx,1);
+        saveRoomList();
+        renderRoomList();
+        switchRoom(roomList[0].id);
+    }
+    closeRoomEditModal();
+}
+function closeRoomEditModal(){
+    document.getElementById('roomEditModal').style.display='none';
+}
+
+function clearCurRoomMem(){
+    if(!confirm('确定清空当前房间所有聊天记忆？不可恢复'))return;
+    const room = roomList.find(r=>r.id===curRoomId);
+    room.history = [];
+    saveRoomList();
+    renderChat([]);
+}
+
+function exportCurRoom(){
+    const room = roomList.find(r=>r.id===curRoomId);
+    let text = `房间名称：${room.name}\n房间备注：${room.desc||'无'}\n时间：${new Date().toLocaleString()}\n\n`;
+    room.history.forEach(item=>{
+        if(item.type==='searchRaw'){
+            text += `【原始搜索信息】\n${item.content}\n\n`;
+        }else{
+            text += `【${item.role==='user'?'我':'AI'}】\n${item.content}\n\n`;
+        }
+    });
+    const blob = new Blob([text],{type:'text/plain'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = room.name+'_聊天记录.txt';
+    a.click();
+}
+
+function openGlobalBackup(){
+    document.getElementById('backupModal').style.display='flex';
+}
+function exportAllBackup(){
+    let backup = {
+        roomList,aiParam,uiSetting,tokenStat,
+        baseUrl,apiKey,model,searchEngine,
+        saveTime:new Date().toLocaleString()
+    };
+    const blob = new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'DeepSeek_创作平台_完整备份.json';
+    a.click();
+}
+function importAllBackup(e){
+    let file = e.target.files[0];
+    if(!file)return;
+    const reader = new FileReader();
+    reader.onload = function(){
+        try{
+            let backup = JSON.parse(reader.result);
+            roomList = backup.roomList;
+            aiParam = backup.aiParam;
+            uiSetting = backup.uiSetting;
+            tokenStat = backup.tokenStat;
+            baseUrl = backup.baseUrl;
+            apiKey = backup.apiKey;
+            model = backup.model;
+            searchEngine = backup.searchEngine;
+
+            localStorage.setItem('roomList',JSON.stringify(roomList));
+            localStorage.setItem('aiParam',JSON.stringify(aiParam));
+            localStorage.setItem('uiSetting',JSON.stringify(uiSetting));
+            localStorage.setItem('tokenStat',JSON.stringify(tokenStat));
+            localStorage.setItem('baseUrl',baseUrl);
+            localStorage.setItem('apiKey',apiKey);
+            localStorage.setItem('model',model);
+            localStorage.setItem('searchEngine',searchEngine);
+
+            alert('导入成功，页面刷新生效');
+            location.reload();
+        }catch(err){
+            alert('备份文件格式错误');
+        }
+    };
+    reader.readAsText(file);
+    e.target.value='';
+}
+
+function openFontTheme(){
+    document.getElementById('fontSizeSlider').value = uiSetting.fontSize;
+    document.getElementById('fontSizeVal').innerText = uiSetting.fontSize+'px';
+    document.getElementById('themeSelect').value = uiSetting.theme;
+    document.getElementById('fontThemeModal').style.display='flex';
+}
+function saveFontTheme(){
+    uiSetting.fontSize = parseInt(document.getElementById('fontSizeSlider').value);
+    uiSetting.theme = document.getElementById('themeSelect').value;
+    localStorage.setItem('uiSetting',JSON.stringify(uiSetting));
+    applyUiSetting();
+    closeAllModal();
+}
+
+function openSetModal(){
+    document.getElementById('setModal').style.display='flex';
+}
+function closeSetModal(){
+    document.getElementById('setModal').style.display='none';
+}
+function toggleApiKeyVisibility(){
+    const apiKeyInput = document.getElementById('apiKey');
+    const toggleBtn = document.querySelector('.toggle-pwd-btn');
+    if(apiKeyInput.type === 'password'){
+        apiKeyInput.type = 'text';
+        toggleBtn.innerText = '🙈';
+    }else{
+        apiKeyInput.type = 'password';
+        toggleBtn.innerText = '👁️';
+    }
+}
+function saveSet(){
+    baseUrl = document.getElementById('baseUrl').value.trim();
+    apiKey = document.getElementById('apiKey').value.trim();
+    model = document.getElementById('model').value.trim();
+    searchEngine = document.getElementById('searchEngine').value;
+    localStorage.setItem('baseUrl',baseUrl);
+    localStorage.setItem('apiKey',apiKey);
+    localStorage.setItem('model',model);
+    localStorage.setItem('searchEngine',searchEngine);
+    closeSetModal();
+    alert('设置保存成功');
+}
+
+function openParamModal(){
+    bindParamSlider();
+    document.getElementById('paramModal').style.display='flex';
+}
+function closeParamModal(){
+    document.getElementById('paramModal').style.display='none';
+}
+function closeAllModal(){
+    document.getElementById('mask').style.display='none';
+    closeParamModal();
+    closeSetModal();
+    closeRoomEditModal();
+    document.getElementById('fontThemeModal').style.display='none';
+    document.getElementById('backupModal').style.display='none';
+}
+
+async function runOCR(event){
+    if(isReplying) return;
+    const file = event.target.files[0];
+    if(!file) return;
+    const statusEl = document.getElementById('ocrStatus');
+    statusEl.innerText = '识别中...';
+    try{
+        const res = await Tesseract.recognize(file, 'chi_sim+eng');
+        const text = res.data.text.trim();
+        document.getElementById('input').value = text;
+        statusEl.innerText = '识别完成，可直接编辑';
+    }catch(err){
+        statusEl.innerText = '识别失败';
+    }
+    setTimeout(()=>statusEl.innerText='',3000);
+    event.target.value='';
+}
+
+async function searchWeb(query){
+    const encQ = encodeURIComponent(query);
+    // 这里已经写好你的Cloudflare Worker代理地址，不用再改！
+    const proxy = url=>`https://my-cors-proxy.invisiblesa01.workers.dev/${encodeURIComponent(url)}`;
+    let url='';
+    switch(searchEngine){
+        case 'bing': 
+            url = proxy(`https://www.bing.com/search?q=${encQ}`); 
+            break;
+        case 'baidu': 
+            url = proxy(`https://www.baidu.com/s?wd=${encQ}`); 
+            break;
+        default: 
+            // DuckDuckGo的API模式，比网页版更稳定
+            url = proxy(`https://api.duckduckgo.com/?q=${encQ}&format=json&no_html=1`);
+    }
+    try{
+        const response = await fetch(url);
+        if(!response.ok) throw new Error('请求失败，状态码：' + response.status);
+        // 强制UTF-8编码，根治中文乱码
+        const buffer = await response.arrayBuffer();
+        const text = new TextDecoder('utf-8').decode(buffer);
+        return text.slice(0,2500);
+    }catch(e){
+        console.error('搜索错误：', e);
+        return '搜索接口请求失败，请切换搜索引擎（错误：' + e.message + '）';
+    }
+}
+
+async function send(){
+    if(isReplying) return;
+    let inp = document.getElementById('input');
+    let txt = inp.value.trim();
+    if(!txt){
+        alert('请输入内容后再发送');
+        return;
+    }
+    if(!apiKey){alert('请先在设置填入DeepSeek API Key');return;}
+
+    lockInput();
+    const room = roomList.find(r=>r.id===curRoomId);
+
+    // 手动强制搜索
+    if(txt.startsWith('/search ')){
+        const q = txt.replace('/search ','').trim();
+        room.history.push({role:'user',content:`请根据联网搜索结果回答：${q}`});
+        saveRoomList();
+        renderChat(room.history);
+        inp.value='';
+
+        room.history.push({role:'assistant',content:'🔍 正在联网抓取实时信息...'});
+        saveRoomList();
+        renderChat(room.history);
+
+        const rawRes = await searchWeb(q);
+        room.history.pop();
+        room.history.push({type:'searchRaw',content:rawRes});
+        room.history.push({role:'user',content:`问题：${q}\n以下是实时联网搜索原始内容，请严格依据这些最新信息回答，不要用你自身过时知识库：\n${rawRes}`});
+        saveRoomList();
+        renderChat(room.history);
+
+        await streamReply(room.history);
+        unlockInput();
+        return;
+    }
+
+    // 智能自动联网判断
+    if(needAutoSearch(txt)){
+        room.history.push({role:'user',content:`请根据联网搜索结果回答：${txt}`});
+        saveRoomList();
+        renderChat(room.history);
+        inp.value='';
+
+        room.history.push({role:'assistant',content:'🔍 自动识别需要联网，正在搜索...'});
+        saveRoomList();
+        renderChat(room.history);
+
+        const rawRes = await searchWeb(txt);
+        room.history.pop();
+        room.history.push({type:'searchRaw',content:rawRes});
+        room.history.push({role:'user',content:`问题：${txt}\n以下是实时联网搜索原始内容，请严格依据这些最新信息回答，不要用你自身过时知识库：\n${rawRes}`});
+        saveRoomList();
+        renderChat(room.history);
+
+        await streamReply(room.history);
+        unlockInput();
+        return;
+    }
+
+    // 普通对话
+    room.history.push({role:'user',content:txt});
+    saveRoomList();
+    renderChat(room.history);
+    inp.value='';
+    await streamReply(room.history);
+    unlockInput();
+}
+
+async function streamReply(history){
+    const room = roomList.find(r=>r.id===curRoomId);
+    let keep = aiParam.keepRound * 2;
+    if(history.length > keep){
+        history = history.slice(-keep);
+    }
+
+    let aiMsg = {role:'assistant',content:''};
+    room.history.push(aiMsg);
+    saveRoomList();
+    renderChat(room.history);
+    let aiDom = document.querySelector('.chat-wrap').lastChild;
+    aiDom.innerHTML = '<div>思考中...</div><div class="msg-opt">复制 | 删除</div>';
+
+    try{
+        let res = await fetch(`${baseUrl}/chat/completions`,{
+            method:'POST',
+            headers:{
+                'Content-Type':'application/json',
+                'Authorization':'Bearer '+apiKey
+            },
+            body:JSON.stringify({
+                model:model,
+                messages:history,
+                stream:true,
+                temperature:aiParam.temperature,
+                max_tokens:aiParam.maxTokens,
+                top_p:aiParam.topP,
+                frequency_penalty:aiParam.penalty
+            })
+        });
+        if(!res.ok) throw new Error('接口请求失败');
+        let reader = res.body.getReader();
+        let dec = new TextDecoder('utf-8');
+        let full='';
+        while(1){
+            let {done,value}=await reader.read();
+            if(done)break;
+            let chunk = dec.decode(value);
+            let lines = chunk.split('\n').filter(x=>x.startsWith('data: '));
+            for(let line of lines){
+                let raw = line.replace('data: ','');
+                if(raw==='[DONE]')continue;
+                try{
+                    let j=JSON.parse(raw);
+                    let c=j.choices?.[0]?.delta?.content||'';
+                    full+=c;
+                    aiDom.querySelector('div').innerText = full;
+                }catch(e){}
+            }
+        }
+        aiMsg.content = full;
+        saveRoomList();
+        let inpTok = history.reduce((sum,item)=>sum+Math.ceil(item.content.length/2.5),0);
+        let outTok = Math.ceil(full.length/2.5);
+        addToken(inpTok,outTok);
+    }catch(e){
+        aiDom.querySelector('div').innerText = '接口出错：'+e.message;
+        room.history.pop();
+        saveRoomList();
+    }
+}
+
+document.getElementById('input').addEventListener('keydown',e=>{
+    if(e.key === 'Enter'){
+        if(e.ctrlKey){
+            e.preventDefault();
+            if(!isReplying) send();
+        }
+    }
+});
+
+init();
+</script>
+</body>
+</html>
